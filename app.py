@@ -34,8 +34,14 @@ app = Flask(__name__, static_folder="static", static_url_path="")
 # Host, so only answer to names that are this Pi's own: IP literals,
 # localhost, the hostname (+ .local for mDNS), and anything listed in
 # WATCHPI_ALLOWED_HOSTS (comma-separated, e.g. a Caddy or MagicDNS name).
+def _own_names(hostname):
+    hostname = hostname.lower()
+    short = hostname.split(".")[0]               # "pi" even if it reports "pi.lan"
+    return {"localhost", hostname, short, short + ".local"}
+
+
 _HOSTNAME = socket.gethostname().lower()
-ALLOWED_HOSTS = {"localhost", _HOSTNAME, _HOSTNAME + ".local"} | {
+ALLOWED_HOSTS = _own_names(_HOSTNAME) | {
     h.strip().lower() for h in os.environ.get("WATCHPI_ALLOWED_HOSTS", "").split(",") if h.strip()
 }
 
