@@ -24,6 +24,9 @@ CONFIG_PATH = os.path.join(os.path.dirname(DB_PATH), "config.json")
 DEFAULT_CONFIG = {"tmdb_key": "", "region": "US"}
 
 app = Flask(__name__, static_folder="static", static_url_path="")
+# Every request body is a small JSON object (the biggest is a list of ids).
+# Cap it so one huge POST can't eat a Pi 2's RAM; Flask answers 413.
+app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
 
 
 # ---------------------------------------------------------------- host check

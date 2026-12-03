@@ -570,3 +570,8 @@ def test_foreign_host_is_refused(client, host):
     """DNS rebinding: an attacker's domain re-pointed at the Pi's IP."""
     assert client.get("/api/config", headers={"Host": host}).status_code == 403
     assert client.put("/api/config", json={"tmdb_key": "x"}, headers={"Host": host}).status_code == 403
+
+
+def test_oversized_body_is_refused(client):
+    big = {"name": "x" * (2 * 1024 * 1024)}
+    assert client.post("/api/users", json=big).status_code == 413

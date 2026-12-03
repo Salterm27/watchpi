@@ -28,11 +28,32 @@ REMOTE=$(GIT rev-parse "origin/$BRANCH")
 
 [ "$LOCAL" = "$REMOTE" ] && exit 0   # nothing new — the common case
 
+PIP() { runuser -u "$APPUSER" -- "$REPO/venv/bin/pip" install -q -r "$REPO/requirements.txt"; }
+
+# back to the commit that was running before, then exit 1
+rollback() {
+    echo "$1 — ROLLING BACK to $LOCAL"
+    GIT reset --hard "$LOCAL"
+    PIP || echo "pip failed during rollback too"
+    cp "$REPO/deploy/watchpi.service" /etc/systemd/system/
+    systemctl daemon-reload
+    systemctl restart watchpi
+    if healthy; then
+      echo "ROLLED BACK to $(GIT log -1 --oneline) — fix $REMOTE and push again"
+    else
+      echo "ROLLBACK ALSO UNHEALTHY — manual intervention needed (journalctl -u watchpi)"
+    fi
+    exit 1
+}
+
 echo "deploying $LOCAL -> $REMOTE"
 GIT reset --hard "origin/$BRANCH"
 
-# deps (no-op when requirements.txt unchanged)
-runuser -u "$APPUSER" -- "$REPO/venv/bin/pip" install -q -r "$REPO/requirements.txt"
+# deps: requirements.txt pins exact versions, so this upgrades whenever a
+# pin changes. If it fails (PyPI/piwheels down, missing wheel) roll back
+# right away: left as-is, HEAD would already equal origin/main and every
+# later run would exit "nothing new" without ever retrying.
+PIP || rollback "pip install FAILED"
 
 # refresh systemd units if the repo's copies changed
 cp "$REPO/deploy/watchpi.service" /etc/systemd/system/
@@ -59,16 +80,4 @@ if healthy; then
   exit 0
 fi
 
-# health check failed — roll back to the commit that was running before
-echo "health check FAILED after deploy — ROLLING BACK to $LOCAL"
-GIT reset --hard "$LOCAL"
-runuser -u "$APPUSER" -- "$REPO/venv/bin/pip" install -q -r "$REPO/requirements.txt"
-cp "$REPO/deploy/watchpi.service" /etc/systemd/system/
-systemctl daemon-reload
-systemctl restart watchpi
-if healthy; then
-  echo "ROLLED BACK to $(GIT log -1 --oneline) — fix $REMOTE and push again"
-else
-  echo "ROLLBACK ALSO UNHEALTHY — manual intervention needed (journalctl -u watchpi)"
-fi
-exit 1
+rollback "health check FAILED after deploy"
