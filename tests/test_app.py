@@ -566,21 +566,6 @@ def test_pi_local_with_fqdn_hostname():
 
 
 @pytest.mark.parametrize("host", ["evil.example", "evil.example:8001", "127.0.0.1.evil.example"])
-@pytest.mark.parametrize("host", ["evil.example", "evil.example:8001", "127.0.0.1.evil.example"])
-def test_pi_local_with_fqdn_hostname(monkeypatch):
-    """pi.local must work even if the Pi reports its hostname as pi.lan."""
-    import importlib, socket
-    monkeypatch.setattr(socket, "gethostname", lambda: "pi.lan")
-    mod = importlib.reload(watchpi)
-    try:
-        assert mod._host_allowed("pi.local:8001")
-        assert not mod._host_allowed("evil.local:8001")
-    finally:
-        monkeypatch.undo()
-        importlib.reload(watchpi)
-
-
-@pytest.mark.parametrize("host", ["evil.example", "evil.example:8001", "127.0.0.1.evil.example"])
 def test_foreign_host_is_refused(client, host):
     """DNS rebinding: an attacker's domain re-pointed at the Pi's IP."""
     assert client.get("/api/config", headers={"Host": host}).status_code == 403
