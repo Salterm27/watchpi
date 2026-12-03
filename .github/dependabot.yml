@@ -1,0 +1,21 @@
+# Weekly update PRs. CI tests each one; nothing reaches the Pi until you merge.
+# Updates are grouped per ecosystem so it's one PR a week each, not a flood.
+version: 2
+updates:
+  - package-ecosystem: pip          # requirements*.txt — what runs on the Pi
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      python: { patterns: ["*"] }
+
+  - package-ecosystem: npm          # Playwright, CI-only
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      npm: { patterns: ["*"] }
+
+  - package-ecosystem: github-actions   # keeps the commit-SHA pins current
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ["*"] }

@@ -1655,7 +1655,7 @@ function renderDetail(sheet, mediaType, d, fallbackTitle) {
       }
       provWrap.appendChild(row);
     }
-    provWrap.appendChild(el(`<div class="prov-note">Availability data by <a href="${p.link}" target="_blank" rel="noopener">JustWatch via TMDB</a>.</div>`));
+    provWrap.appendChild(el(`<div class="prov-note">Availability data by <a href="${/^https:\/\//.test(p.link || '') ? esc(p.link) : 'https://www.justwatch.com/'}" target="_blank" rel="noopener">JustWatch via TMDB</a>.</div>`));
   }
   sheet.appendChild(provWrap);
 

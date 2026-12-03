@@ -1,1 +1,16 @@
-flask>=2.2
+# Exact versions of Flask AND everything it pulls in, so the Pi only ever
+# installs what CI tested: a new (possibly hijacked) release can't sneak in
+# on a fresh install, and the Pi doesn't sit on whatever was current the day
+# it was set up. Dependabot opens a PR to bump these; CI tests it, merging it
+# deploys it (pip upgrades on the next autodeploy).
+#
+# No --require-hashes: Raspberry Pi OS installs from piwheels, whose wheels
+# are rebuilt for ARM and never match PyPI's hashes, so a hashed lock would
+# make every deploy on the Pi fail.
+flask==3.1.3
+blinker==1.9.0
+click==8.5.0
+itsdangerous==2.2.0
+jinja2==3.1.6
+markupsafe==3.0.3
+werkzeug==3.1.9
