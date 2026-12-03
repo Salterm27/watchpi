@@ -21,23 +21,37 @@ source /etc/watchpi/restic.env
 trap '[ -n "${HEALTHCHECK_URL:-}" ] && curl -fsS --retry 3 "$HEALTHCHECK_URL/fail" > /dev/null' ERR
 
 # 1. Consistent SQLite snapshots (never back up a live db file directly).
-#    Snapshots are named <name>.db.bak: they must NOT end in .db, or the
-#    *.db exclude below would drop them too (and this glob would re-snapshot
-#    them). Skip *.bak.db leftovers from the old naming scheme.
+#    They go to a root-only staging dir, NOT next to the live db: this runs
+#    as root and data/ dirs are user-writable, so a planted symlink there
+#    (watchpi.db.bak -> /etc/passwd) would have root overwrite any file.
+#    Layout: $SNAPDIR/<app>/<name>.db. Names that aren't plain are skipped,
+#    since they end up inside a sqlite3 dot-command.
+SNAPDIR=/var/backups/watchpi-snapshots
+rm -rf "$SNAPDIR"
+install -d -o root -g root -m 700 "$SNAPDIR"
 for db in /srv/apps/*/data/*.db; do
-    [ -e "$db" ] || continue
-    case "$db" in *.bak.db) continue ;; esac
-    sqlite3 "$db" ".backup '${db}.bak'"
+    [ -f "$db" ] && [ ! -L "$db" ] || continue
+    case "$db" in *.bak.db) continue ;; esac   # old naming-scheme leftovers
+    app=$(basename "$(dirname "$(dirname "$db")")")
+    name=$(basename "$db")
+    if [[ ! "$app/$name" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
+        echo "skipping db with unusual name: $db" >&2
+        continue
+    fi
+    install -d -m 700 "$SNAPDIR/$app"
+    sqlite3 "$db" ".backup '$SNAPDIR/$app/$name'"
 done
 
-# 2. Incremental encrypted upload: the *.db.bak snapshots + everything else,
-#    minus the live db files (and their WAL/SHM sidecars)
-restic backup /srv/apps \
+# 2. Incremental encrypted upload: the snapshots + everything else in
+#    /srv/apps, minus the live db files (and their WAL/SHM sidecars) and
+#    the *.db.bak snapshots older versions of this script left in data/
+restic backup "$SNAPDIR" /srv/apps \
     --exclude="/srv/apps/*/venv" \
     --exclude="*.pyc" --exclude="__pycache__" \
     --exclude="/srv/apps/*/data/*.db" \
     --exclude="/srv/apps/*/data/*.db-wal" \
-    --exclude="/srv/apps/*/data/*.db-shm"
+    --exclude="/srv/apps/*/data/*.db-shm" \
+    --exclude="/srv/apps/*/data/*.db.bak"
 
 # 3. Retention: 7 daily, 4 weekly, 6 monthly
 restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune

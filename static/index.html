@@ -310,7 +310,9 @@ function updateProfileChip() {
 }
 const IMG = 'https://image.tmdb.org/t/p/';
 /* TMDB posters are paths; RAWG (game) images are absolute URLs */
-function posterUrl(p, size) { return p.startsWith('http') ? p : IMG + size + p; }
+/* returns HTML-attribute-safe text: every caller interpolates it into src="…",
+   and poster_path is whatever the API was given, so it must not break out */
+function posterUrl(p, size) { return esc(p.startsWith('http') ? p : IMG + size + p); }
 let tab = 'library';
 let library = [];            // items from the Pi
 let libIndex = {};           // `${media_type}:${tmdb_id}` -> item
@@ -923,7 +925,7 @@ function renderTonightCard() {
     const box = card.querySelector('#t-prov');
     for (const pr of provs.flatrate.slice(0, 4))
       box.appendChild(el(`<div class="provider">
-        <img loading="lazy" src="${IMG}w92${pr.logo_path}" alt="">
+        <img loading="lazy" src="${IMG}w92${esc(pr.logo_path)}" alt="">
         <span>${esc(pr.provider_name)}</span></div>`));
   }
   card.querySelector('#t-go').onclick = () => openDetail(item.media_type, item.tmdb_id, item.title);
@@ -1648,7 +1650,7 @@ function renderDetail(sheet, mediaType, d, fallbackTitle) {
       const row = el('<div class="providers"></div>');
       for (const pr of p[k]) {
         row.appendChild(el(`<div class="provider">
-          <img loading="lazy" src="${IMG}w92${pr.logo_path}" alt="">
+          <img loading="lazy" src="${IMG}w92${esc(pr.logo_path)}" alt="">
           <span>${esc(pr.provider_name)}</span></div>`));
       }
       provWrap.appendChild(row);

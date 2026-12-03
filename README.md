@@ -32,6 +32,13 @@ that `GET /api/config` returns the TMDB and RAWG keys to anyone who asks — tha
 falls out of the browser-fetching-metadata design above, and is fine on a home
 network only.
 
+The LAN boundary also needs one guard against **DNS rebinding** (a web page
+on any home device pointing its own domain at the Pi to talk to the API):
+the server only answers requests addressed to an IP, `localhost`, the Pi's
+hostname or `<hostname>.local`. If you reach it under another name (a Caddy
+site, a Tailscale MagicDNS name), add it to the service:
+`Environment=WATCHPI_ALLOWED_HOSTS=pi.example.ts.net` (comma-separated).
+
 ## Files
 
 ```
@@ -90,19 +97,19 @@ create `/etc/watchpi/restic.env` with your R2/B2 credentials and a repo
 passphrase, run `restic init` once, then:
 
 ```bash
-sudo cp deploy/backup.sh /srv/apps/backup.sh && sudo chmod +x /srv/apps/backup.sh
+sudo install -o root -g root -m 755 deploy/backup.sh /usr/local/sbin/watchpi-backup
 sudo cp deploy/watchpi-backup.{service,timer} /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now watchpi-backup.timer
 sudo systemctl start watchpi-backup.service   # test run now
 ```
 
-After this first install, auto-deploy (below) keeps `/srv/apps/backup.sh` and
+After this first install, auto-deploy (below) keeps `/usr/local/sbin/watchpi-backup` and
 the backup units in sync with the repo on every deploy.
 
 It snapshots each SQLite db in `/srv/apps/*/data/` with `sqlite3 .backup` to
-`<name>.db.bak` (consistent copies; the live `*.db`/`-wal`/`-shm` files are
-excluded), uploads
+`/var/backups/watchpi-snapshots/<app>/<name>.db` (consistent copies in a
+root-only dir; the live `*.db`/`-wal`/`-shm` files are excluded), uploads
 only changed chunks, keeps 7 daily / 4 weekly / 6 monthly snapshots, and pings
 healthchecks.io if configured. Keep the restic passphrase somewhere off the Pi
 — without it backups are unrecoverable.
@@ -125,8 +132,8 @@ files keep root ownership):
 
 ```bash
 sudo bash -c 'source /etc/watchpi/restic.env && restic snapshots && restic restore latest --target /tmp/restore-test'
-sudo ls /tmp/restore-test/srv/apps/*/data/      # expect <name>.db.bak per db
-sudo sqlite3 /tmp/restore-test/srv/apps/watchpi/data/watchpi.db.bak "PRAGMA integrity_check"   # expect: ok
+sudo ls /tmp/restore-test/var/backups/watchpi-snapshots/*/   # expect <name>.db per db
+sudo sqlite3 /tmp/restore-test/var/backups/watchpi-snapshots/watchpi/watchpi.db "PRAGMA integrity_check"   # expect: ok
 sudo rm -rf /tmp/restore-test                   # when done
 ```
 
@@ -136,7 +143,7 @@ db (dropping stale WAL/SHM files):
 ```bash
 sudo systemctl stop watchpi
 sudo install -o sebas -g sebas -m 644 \
-    /tmp/restore-test/srv/apps/watchpi/data/watchpi.db.bak /srv/apps/watchpi/data/watchpi.db
+    /tmp/restore-test/var/backups/watchpi-snapshots/watchpi/watchpi.db /srv/apps/watchpi/data/watchpi.db
 sudo rm -f /srv/apps/watchpi/data/watchpi.db-wal /srv/apps/watchpi/data/watchpi.db-shm
 sudo systemctl start watchpi
 ```
@@ -379,7 +386,7 @@ push can't leave the app down. Look for "ROLLED BACK" in
 One-time setup on the Pi:
 
 ```bash
-chmod +x /srv/apps/watchpi/deploy/autodeploy.sh
+sudo install -o root -g root -m 755 deploy/autodeploy.sh /usr/local/sbin/watchpi-autodeploy
 sudo cp deploy/watchpi-deploy.{service,timer} /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now watchpi-deploy.timer
