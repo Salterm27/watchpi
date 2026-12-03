@@ -5,5 +5,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/srv/apps/watchpi/deploy/autodeploy.sh
+# root-owned copy, refreshed by autodeploy.sh itself on every deploy, so root
+# never executes a file that the app user can edit in place
+ExecStart=/usr/local/sbin/watchpi-autodeploy
 Nice=10

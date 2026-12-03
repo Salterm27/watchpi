@@ -5,6 +5,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/srv/apps/backup.sh
+# root-owned copy, installed by autodeploy.sh (not under user-writable /srv/apps)
+ExecStart=/usr/local/sbin/watchpi-backup
 Nice=10
 IOSchedulingClass=idle

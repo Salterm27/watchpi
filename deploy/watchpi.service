@@ -16,8 +16,11 @@ RestartSec=5
 # hardening (cheap on a Pi, worth having)
 NoNewPrivileges=true
 ProtectSystem=strict
-# whole app dir writable so data/ can be created on first run
-ReadWritePaths=/srv/apps/watchpi
+# only data/ is writable: the code (incl. deploy/autodeploy.sh, which root
+# runs) must stay out of reach of the network-facing process. "+" runs the
+# mkdir as root so data/ still appears on first start.
+ExecStartPre=+/usr/bin/install -d -o sebas -g sebas /srv/apps/watchpi/data
+ReadWritePaths=/srv/apps/watchpi/data
 PrivateTmp=true
 
 [Install]

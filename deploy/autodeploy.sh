@@ -38,10 +38,15 @@ runuser -u "$APPUSER" -- "$REPO/venv/bin/pip" install -q -r "$REPO/requirements.
 cp "$REPO/deploy/watchpi.service" /etc/systemd/system/
 cp "$REPO/deploy/watchpi-telegram.service" /etc/systemd/system/
 # backup script + units live outside the repo; a stale copy once kept
-# re-snapshotting its own snapshots for months, so always refresh them
-install -m 755 "$REPO/deploy/backup.sh" /srv/apps/backup.sh
+# re-snapshotting its own snapshots for months, so always refresh them.
+# Root runs these, so they go to root-owned /usr/local/sbin, never to a
+# path the app user could swap out (as the old /srv/apps/backup.sh could be).
+install -o root -g root -m 755 "$REPO/deploy/backup.sh" /usr/local/sbin/watchpi-backup
 cp "$REPO/deploy/watchpi-backup.service" "$REPO/deploy/watchpi-backup.timer" /etc/systemd/system/
-chmod +x "$REPO/deploy/autodeploy.sh"   # web uploads drop the exec bit
+rm -f /srv/apps/backup.sh   # old location
+# same for this script: the deploy unit runs the root-owned copy
+install -o root -g root -m 755 "$REPO/deploy/autodeploy.sh" /usr/local/sbin/watchpi-autodeploy
+cp "$REPO/deploy/watchpi-deploy.service" "$REPO/deploy/watchpi-deploy.timer" /etc/systemd/system/
 systemctl daemon-reload
 systemctl restart watchpi
 # optional sidecar: only if it's enabled, and NEVER gate the deploy on it —

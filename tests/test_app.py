@@ -1,5 +1,9 @@
 """API tests: run with  python -m pytest tests/ -v  (needs requirements-dev.txt)."""
 
+import pytest
+
+import app as watchpi
+
 
 def make_user(client, name):
     r = client.post("/api/users", json={"name": name})
@@ -544,3 +548,19 @@ def test_captures_die_with_the_profile(client):
 def test_health(client):
     """The Pi's autodeploy gate polls this to decide whether to roll back."""
     assert client.get("/api/health").get_json() == {"ok": True}
+
+
+@pytest.mark.parametrize("host", [
+    "localhost", "localhost:8001", "127.0.0.1:8001", "192.168.1.20:8001",
+    "[::1]:8001", "100.101.102.103", f"{watchpi._HOSTNAME}:8001",
+    f"{watchpi._HOSTNAME}.local:8001",
+])
+def test_own_hosts_are_answered(client, host):
+    assert client.get("/api/health", headers={"Host": host}).status_code == 200
+
+
+@pytest.mark.parametrize("host", ["evil.example", "evil.example:8001", "127.0.0.1.evil.example"])
+def test_foreign_host_is_refused(client, host):
+    """DNS rebinding: an attacker's domain re-pointed at the Pi's IP."""
+    assert client.get("/api/config", headers={"Host": host}).status_code == 403
+    assert client.put("/api/config", json={"tmdb_key": "x"}, headers={"Host": host}).status_code == 403

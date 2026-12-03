@@ -10,8 +10,10 @@ Designed for a Raspberry Pi 2: Flask + SQLite, no other dependencies.
 """
 
 import functools
+import ipaddress
 import json
 import os
+import socket
 import sqlite3
 from datetime import datetime, timezone
 
@@ -22,6 +24,42 @@ CONFIG_PATH = os.path.join(os.path.dirname(DB_PATH), "config.json")
 DEFAULT_CONFIG = {"tmdb_key": "", "region": "US"}
 
 app = Flask(__name__, static_folder="static", static_url_path="")
+
+
+# ---------------------------------------------------------------- host check
+# There is no auth: the LAN is the boundary (see README). DNS rebinding gets
+# around that — a web page on any LAN device points its own domain at the
+# Pi's IP and becomes "same-origin" with this API, so it could read the API
+# keys or rewrite the library. Such requests carry the attacker's domain in
+# Host, so only answer to names that are this Pi's own: IP literals,
+# localhost, the hostname (+ .local for mDNS), and anything listed in
+# WATCHPI_ALLOWED_HOSTS (comma-separated, e.g. a Caddy or MagicDNS name).
+_HOSTNAME = socket.gethostname().lower()
+ALLOWED_HOSTS = {"localhost", _HOSTNAME, _HOSTNAME + ".local"} | {
+    h.strip().lower() for h in os.environ.get("WATCHPI_ALLOWED_HOSTS", "").split(",") if h.strip()
+}
+
+
+def _host_allowed(host):
+    host = (host or "").lower()
+    if host.startswith("["):                     # [ipv6]:port
+        host = host[1:].split("]", 1)[0]
+    elif host.count(":") == 1:                   # name:port / ipv4:port
+        host = host.split(":", 1)[0]
+    host = host.rstrip(".")
+    if host in ALLOWED_HOSTS:
+        return True
+    try:
+        ipaddress.ip_address(host)
+        return True                              # rebinding needs a domain name
+    except ValueError:
+        return False
+
+
+@app.before_request
+def check_host():
+    if not _host_allowed(request.host):
+        return jsonify(error="unknown host; add it to WATCHPI_ALLOWED_HOSTS"), 403
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
