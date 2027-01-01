@@ -1,0 +1,31 @@
+# Monthly update PRs, so the pinned versions don't go stale. Security fixes
+# don't wait for this schedule: GitHub opens those as soon as it can.
+# Minor and patch updates share one PR per ecosystem; majors get their own.
+version: 2
+updates:
+  # the app itself: merging one of these deploys it to the Pi
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      python:
+        update-types: [minor, patch]
+
+  # browser tests only
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      npm:
+        update-types: [minor, patch]
+
+  # actions used by .github/workflows
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        update-types: [minor, patch]
