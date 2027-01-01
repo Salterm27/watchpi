@@ -379,9 +379,10 @@ banner lists them at the top of the library.
 
 The Pi polls GitHub every 10 minutes and deploys `main` automatically:
 new commits → `git reset --hard` → pip install → service restart → health
-check. If `/api/health` doesn't answer within ~20s of the restart, the deploy
-**rolls back** to the previously running commit and restarts again — a bad
-push can't leave the app down. Look for "ROLLED BACK" in
+check. If any step fails, or `/api/health` doesn't answer within ~20s of the
+restart, the deploy **rolls back** to the previously running commit and tries
+again on the next run — a bad push can't leave the app down, and a network
+blip during `pip install` fixes itself. Look for "ROLLED BACK" in
 `journalctl -u watchpi-deploy` if a deploy didn't stick.
 One-time setup on the Pi:
 
