@@ -44,7 +44,7 @@ site, a Tailscale MagicDNS name), add it to the service:
 ```
 watchpi/
 ├── app.py                     # Flask backend (the only code on the Pi's hot path)
-├── requirements.txt           # just flask
+├── requirements.txt           # flask and its dependencies, pinned
 ├── static/index.html          # entire frontend, single file
 ├── telegram_bot.py            # optional capture sidecar (stdlib only)
 ├── tests/                     # pytest: API, bot logic, bot<->API end-to-end
