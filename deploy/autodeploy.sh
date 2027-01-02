@@ -24,11 +24,15 @@ healthy() {
 GIT() { runuser -u "$APPUSER" -- git -C "$REPO" "$@"; }
 
 # Copy the systemd units, filling in the account's name: the repo may say
-# __USER__ rather than name it.
+# __USER__ rather than name it. Listed by name, never by wildcard: reset --hard
+# leaves untracked files, so root would also install any unit the app user
+# dropped in deploy/ (an ssh.service, say). New units must be added here.
 install_units() {
   local f
-  for f in "$REPO"/deploy/*.service "$REPO"/deploy/*.timer; do
-    sed "s/__USER__/$APPUSER/g" "$f" > "/etc/systemd/system/$(basename "$f")" || return 1
+  for f in watchpi.service watchpi-telegram.service \
+           watchpi-backup.service watchpi-backup.timer \
+           watchpi-deploy.service watchpi-deploy.timer; do
+    sed "s/__USER__/$APPUSER/g" "$REPO/deploy/$f" > "/etc/systemd/system/$f" || return 1
   done
 }
 
