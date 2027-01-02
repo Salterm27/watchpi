@@ -37,6 +37,7 @@ async function markEpisode(request, uid, itemId, season, episode) {
  *   nowPlaying   {region: [tmdbId,…]}   /movie/now_playing
  *   upcoming     {region: [{id, release_date},…]}   /movie/upcoming
  *   search       [result,…]             /search/multi
+ *   recommendations [result,…]          /{type}/{id}/recommendations
  *   games        [result,…]             RAWG /games
  *   rawgDelayMs  number                 make RAWG slow, to prove the UI
  *                                       doesn't block on it
@@ -44,7 +45,7 @@ async function markEpisode(request, uid, itemId, season, episode) {
  */
 async function mockApis(page, opts = {}) {
   const {
-    nowPlaying = {}, upcoming = {}, search = [], games = [], rawgDelayMs = 0, onTmdb = () => {},
+    nowPlaying = {}, upcoming = {}, search = [], recommendations = [], games = [], rawgDelayMs = 0, onTmdb = () => {},
   } = opts;
   const json = (route, body) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
@@ -60,7 +61,7 @@ async function mockApis(page, opts = {}) {
       return json(route, { page: 1, total_pages: 1,
         results: upcoming[u.searchParams.get('region')] || [] });
     if (u.pathname.includes('/search/multi')) return json(route, { results: search });
-    if (u.pathname.includes('/recommendations')) return json(route, { results: [] });
+    if (u.pathname.includes('/recommendations')) return json(route, { results: recommendations });
     if (/\/tv\/\d+$/.test(u.pathname)) {
       return json(route, {
         id: Number(u.pathname.split('/').pop()), name: 'Show', number_of_episodes: 10,
