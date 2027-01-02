@@ -352,22 +352,28 @@ with no episode marks precisely that — the two always agree. If a season just
 ended, name the episode (`/watched severance s3e1`). Every write replies with
 exactly what changed, and `/unwatch` is the undo.
 
-## In cinemas
+## In cinemas, and opening soon
 
 Movies showing in cinemas right now get a **🎬 In cinemas** flag on their
 poster — in the library, in search results, in suggestions, and as a line in
 the detail sheet. Cinema runs are short, so it's there to catch the film you
 added months ago and forgot about.
 
-It follows the **region** in ⚙ Settings — the same setting that drives "where
-to watch" — and comes from TMDB's `now_playing`, fetched once and cached on
-your device for a day rather than looked up per title. Films you've already
+Movies that haven't opened yet get a **🍿 Dec 12** flag instead, with the date
+they open. It turns into 🎬 once TMDB lists the film as showing.
+
+Both follow the **region** in ⚙ Settings — the same setting that drives "where
+to watch" — and come from TMDB's `now_playing` and `upcoming` lists, each
+fetched once and cached on your device for a day rather than looked up per
+title. Films you've already
 marked watched aren't flagged; neither are series or games.
 
-Two honest limits: TMDB's data is **country-level**, so the flag means "on
+Three honest limits: TMDB's data is **country-level**, so the flag means "on
 general release in your country", not "showing at a cinema near you". And only
 the first few pages of listings are fetched (popularity-ordered), so a very
-small limited release may not be flagged.
+small limited release may not be flagged. And `upcoming` only looks a few
+weeks ahead, so a film you add long before its release shows no date until it's
+close to opening.
 
 ## New-episode alerts
 

@@ -93,3 +93,41 @@ test('changing region refetches and re-flags', async ({ page, request }) => {
   expect(regions).toEqual(['US', 'AR']);
   expect((await cards(page)).filter(c => c.cinema).map(c => c.title)).toEqual(['Old Film']);
 });
+
+/* ------------------------------------------------ opening soon */
+const isoIn = days => {
+  const d = new Date(); d.setDate(d.getDate() + days);
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()]
+    .map(n => String(n).padStart(2, '0')).join('-');
+};
+
+test('a film opening soon shows its date; one already showing keeps 🎬',
+  async ({ page, request }) => {
+    const uid = await newProfile(request, `cinesoon-${Date.now()}`);
+    await setConfig(request);
+    await seedLibrary(request, uid);
+
+    const opens = isoIn(10);
+    let calls = 0;
+    await mockApis(page, {
+      nowPlaying: { US: [IN_US] },
+      upcoming: { US: [NOT_SHOWING, IN_US, WATCHED_IN_US].map(id => ({ id, release_date: opens })) },
+      onTmdb: p => { if (p.includes('/movie/upcoming')) calls++; },
+    });
+    await openAs(page, uid);
+    await page.evaluate(() => refreshCinema());
+    await page.click('#tab-search');
+    await page.click('#tab-library');
+    await page.waitForSelector('#main .card');
+
+    const all = await cards(page);
+    expect(all.filter(c => c.soon).map(c => c.title)).toEqual(['Old Film']);
+    expect(all.filter(c => c.cinema).map(c => c.title)).toEqual(['Showing Now']);
+    const day = String(Number(opens.slice(8)));
+    expect(all.find(c => c.soon).soon).toMatch(new RegExp(`🍿.*\\b${day}\\b`));
+    expect(calls, 'one request for the whole library').toBe(1);
+
+    await page.evaluate(id => openDetail('movie', id, 'Old Film'), NOT_SHOWING);
+    await expect(page.locator('#sheet')).toContainText(
+      new RegExp(`Opens in cinemas in US on .*\\b${day}\\b`));
+  });
