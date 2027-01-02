@@ -4,8 +4,8 @@ After=network.target
 
 [Service]
 Type=simple
-# change if your Pi username differs
-User=sebas
+# __USER__ is filled in when the unit is installed, so the repo never names the account
+User=__USER__
 WorkingDirectory=/srv/apps/watchpi
 Environment=WATCHPI_DB=/srv/apps/watchpi/data/watchpi.db
 Environment=WATCHPI_PORT=8001
@@ -19,7 +19,7 @@ ProtectSystem=strict
 # only data/ is writable: the code (incl. deploy/autodeploy.sh, which root
 # runs) must stay out of reach of the network-facing process. "+" runs the
 # mkdir as root so data/ still appears on first start.
-ExecStartPre=+/usr/bin/install -d -o sebas -g sebas /srv/apps/watchpi/data
+ExecStartPre=+/usr/bin/install -d -o __USER__ -g __USER__ /srv/apps/watchpi/data
 ReadWritePaths=/srv/apps/watchpi/data
 PrivateTmp=true
 

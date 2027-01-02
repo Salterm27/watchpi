@@ -5,8 +5,8 @@ After=network-online.target watchpi.service
 
 [Service]
 Type=simple
-# change if your Pi username differs
-User=sebas
+# __USER__ is filled in when the unit is installed, so the repo never names the account
+User=__USER__
 WorkingDirectory=/srv/apps/watchpi
 # leading "-" = optional: an unconfigured Pi shouldn't fail the unit.
 # Holds WATCHPI_TELEGRAM_TOKEN / _CHATS — chmod 600, NOT config.json
