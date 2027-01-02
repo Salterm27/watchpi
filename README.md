@@ -68,8 +68,8 @@ cd watchpi
 python3 -m venv venv
 venv/bin/pip install -r requirements.txt
 
-# edit deploy/watchpi.service if your username isn't sebas (User= line)
-sudo cp deploy/watchpi.service /etc/systemd/system/
+# runs the app as you: fills your username in for __USER__
+sed "s/__USER__/$USER/g" deploy/watchpi.service | sudo tee /etc/systemd/system/watchpi.service >/dev/null
 sudo systemctl daemon-reload
 sudo systemctl enable --now watchpi
 curl http://localhost:8001/api/health   # → {"ok": true}
@@ -142,7 +142,7 @@ db (dropping stale WAL/SHM files):
 
 ```bash
 sudo systemctl stop watchpi
-sudo install -o sebas -g sebas -m 644 \
+sudo install -o "$USER" -g "$USER" -m 644 \
     /tmp/restore-test/var/backups/watchpi-snapshots/watchpi/watchpi.db /srv/apps/watchpi/data/watchpi.db
 sudo rm -f /srv/apps/watchpi/data/watchpi.db-wal /srv/apps/watchpi/data/watchpi.db-shm
 sudo systemctl start watchpi
@@ -304,7 +304,7 @@ calls out, and a flaky poller can't take the app down.
 3. Enable it, then message your bot `/whoami` — it replies with your chat id:
 
    ```bash
-   sudo cp deploy/watchpi-telegram.service /etc/systemd/system/
+   sed "s/__USER__/$USER/g" deploy/watchpi-telegram.service | sudo tee /etc/systemd/system/watchpi-telegram.service >/dev/null
    sudo systemctl daemon-reload && sudo systemctl enable --now watchpi-telegram
    journalctl -u watchpi-telegram -f      # watch it poll
    ```
@@ -379,9 +379,10 @@ banner lists them at the top of the library.
 
 The Pi polls GitHub every 10 minutes and deploys `main` automatically:
 new commits → `git reset --hard` → pip install → service restart → health
-check. If `/api/health` doesn't answer within ~20s of the restart, the deploy
-**rolls back** to the previously running commit and restarts again — a bad
-push can't leave the app down. Look for "ROLLED BACK" in
+check. If any step fails, or `/api/health` doesn't answer within ~20s of the
+restart, the deploy **rolls back** to the previously running commit and tries
+again on the next run — a bad push can't leave the app down, and a network
+blip during `pip install` fixes itself. Look for "ROLLED BACK" in
 `journalctl -u watchpi-deploy` if a deploy didn't stick.
 One-time setup on the Pi:
 
