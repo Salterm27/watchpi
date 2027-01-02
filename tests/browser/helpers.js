@@ -35,6 +35,7 @@ async function markEpisode(request, uid, itemId, season, episode) {
 /**
  * Install TMDB/RAWG mocks. `opts`:
  *   nowPlaying   {region: [tmdbId,…]}   /movie/now_playing
+ *   upcoming     {region: [{id, release_date},…]}   /movie/upcoming
  *   search       [result,…]             /search/multi
  *   games        [result,…]             RAWG /games
  *   rawgDelayMs  number                 make RAWG slow, to prove the UI
@@ -43,7 +44,7 @@ async function markEpisode(request, uid, itemId, season, episode) {
  */
 async function mockApis(page, opts = {}) {
   const {
-    nowPlaying = {}, search = [], games = [], rawgDelayMs = 0, onTmdb = () => {},
+    nowPlaying = {}, upcoming = {}, search = [], games = [], rawgDelayMs = 0, onTmdb = () => {},
   } = opts;
   const json = (route, body) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
@@ -55,6 +56,9 @@ async function mockApis(page, opts = {}) {
       const ids = nowPlaying[u.searchParams.get('region')] || [];
       return json(route, { page: 1, total_pages: 1, results: ids.map(id => ({ id })) });
     }
+    if (u.pathname.includes('/movie/upcoming'))
+      return json(route, { page: 1, total_pages: 1,
+        results: upcoming[u.searchParams.get('region')] || [] });
     if (u.pathname.includes('/search/multi')) return json(route, { results: search });
     if (u.pathname.includes('/recommendations')) return json(route, { results: [] });
     if (/\/tv\/\d+$/.test(u.pathname)) {
@@ -103,7 +107,8 @@ async function openAs(page, uid) {
 async function cards(page) {
   return page.evaluate(() => [...document.querySelectorAll('#main .card')].map(c => ({
     title: c.querySelector('.title')?.textContent ?? '',
-    cinema: !!c.querySelector('.cinema'),
+    cinema: !!c.querySelector('.cinema:not(.soon)'),
+    soon: c.querySelector('.cinema.soon')?.textContent ?? null,
   })));
 }
 

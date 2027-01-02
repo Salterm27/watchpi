@@ -95,6 +95,7 @@
     color: var(--accent); font-size: 10px; font-weight: 700; padding: 2px 7px;
     border-radius: 20px; text-transform: uppercase; pointer-events: none;
   }
+  .card .cinema.soon { color: var(--text); }   /* quieter than "now" */
   .card .dismiss {
     position: absolute; top: 6px; right: 6px; background: rgba(0,0,0,.75);
     color: var(--muted); border: none; width: 26px; height: 26px; border-radius: 50%;
@@ -329,48 +330,63 @@ try { libGroups = { ...libGroups, ...JSON.parse(localStorage.getItem('watchpi_li
 let caughtUpCache = {};      // tmdbId -> {watched, caughtUp} — instant grouping on repeat opens
 try { caughtUpCache = JSON.parse(localStorage.getItem('watchpi_caughtup') || '{}'); } catch {}
 
-/* Films currently in cinemas for S.region. ONE cached set for the whole app —
-   never a per-card lookup. Hydrated synchronously so repeat opens flag
-   instantly, then refreshed in the background; null = not known yet, which
-   simply means no flags. */
+/* Cinema listings for S.region: what's showing now, and what opens soon. One
+   cached tmdbId -> release date map each for the whole app — never a per-card
+   lookup. Hydrated synchronously so repeat opens flag instantly, then
+   refreshed in the background; null = not known yet, which simply means no
+   flags. */
 const CINEMA_TTL = 24 * 3600 * 1000;   // listings change weekly at most
 const CINEMA_PAGES = 3;                // ~60 titles, popularity-ordered
-let NOW_PLAYING = null;
-let nowPlayingAt = 0, nowPlayingRegion = null, nowPlayingFetch = null;
-try {
-  const c = JSON.parse(localStorage.getItem('watchpi_now_playing') || 'null');
-  if (c && Array.isArray(c.ids)) {
-    NOW_PLAYING = new Set(c.ids); nowPlayingAt = c.at || 0; nowPlayingRegion = c.region;
-  }
-} catch {}
+const CINEMA = {
+  now:  { store: 'watchpi_now_playing', path: '/movie/now_playing', dates: null, at: 0, region: null, fetch: null },
+  soon: { store: 'watchpi_upcoming',    path: '/movie/upcoming',    dates: null, at: 0, region: null, fetch: null },
+};
+for (const list of Object.values(CINEMA)) {
+  try {
+    const c = JSON.parse(localStorage.getItem(list.store) || 'null');
+    if (c && Array.isArray(c.entries)) {
+      list.dates = new Map(c.entries); list.at = c.at || 0; list.region = c.region;
+    }
+  } catch {}
+}
 
 function inCinemas(mediaType, tmdbId) {
-  return mediaType === 'movie' && !!NOW_PLAYING && NOW_PLAYING.has(tmdbId);
+  return mediaType === 'movie' && !!CINEMA.now.dates && CINEMA.now.dates.has(tmdbId);
+}
+
+/* release date of a film that hasn't opened yet, else null. Showing now wins,
+   and a date gone by doesn't count: the cache can outlive an opening night */
+function cinemaSoon(mediaType, tmdbId) {
+  if (mediaType !== 'movie' || !CINEMA.soon.dates || inCinemas(mediaType, tmdbId)) return null;
+  const date = CINEMA.soon.dates.get(tmdbId);
+  return date && date >= localISODate(new Date()) ? date : null;
 }
 
 /* refresh when stale or the region changed; one shared in-flight request */
-function refreshNowPlaying() {
-  if (!S.key) return null;
-  const fresh = NOW_PLAYING && nowPlayingRegion === S.region
-    && (Date.now() - nowPlayingAt) < CINEMA_TTL;
-  if (fresh || nowPlayingFetch) return nowPlayingFetch;
-  nowPlayingFetch = (async () => {
-    const ids = [];
+function refreshCinemaList(list) {
+  const region = S.region;
+  const fresh = list.dates && list.region === region && (Date.now() - list.at) < CINEMA_TTL;
+  if (fresh || list.fetch) return list.fetch;
+  list.fetch = (async () => {
+    const entries = [];
     for (let page = 1; page <= CINEMA_PAGES; page++) {
-      const d = await tmdb('/movie/now_playing', { region: S.region, page });
-      (d.results || []).forEach(r => ids.push(r.id));
+      const d = await tmdb(list.path, { region, page });
+      (d.results || []).forEach(r => entries.push([r.id, r.release_date || '']));
       if (page >= (d.total_pages || 1)) break;
     }
-    NOW_PLAYING = new Set(ids);
-    nowPlayingAt = Date.now();
-    nowPlayingRegion = S.region;
+    list.dates = new Map(entries);
+    list.at = Date.now();
+    list.region = region;
     try {
-      localStorage.setItem('watchpi_now_playing',
-        JSON.stringify({ region: S.region, at: nowPlayingAt, ids }));
+      localStorage.setItem(list.store, JSON.stringify({ region, at: list.at, entries }));
     } catch {}
-  })().catch(() => { /* offline / no key — just no flags */ })
-     .finally(() => { nowPlayingFetch = null; });
-  return nowPlayingFetch;
+  })().catch(() => { /* offline — just no flags */ })
+     .finally(() => { list.fetch = null; });
+  return list.fetch;
+}
+function refreshCinema() {
+  if (!S.key) return null;
+  return Promise.all(Object.values(CINEMA).map(refreshCinemaList));
 }
 
 /* ============================================================ helpers */
@@ -382,6 +398,13 @@ function toast(msg) {
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600);
 }
 function year(d) { return d ? d.slice(0, 4) : ''; }
+/* TMDB dates are plain calendar days. new Date('2026-12-12') would read one as
+   UTC midnight, which is still the 11th anywhere west of Greenwich. */
+function localISODate(d) {
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()]
+    .map(n => String(n).padStart(2, '0')).join('-');
+}
+function formatDay(iso, opts) { return new Date(iso + 'T00:00').toLocaleDateString(undefined, opts); }
 function ago(iso) {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
   if (s < 90) return 'just now';
@@ -492,7 +515,7 @@ function showTab(t) {
 async function renderLibrary() {
   const main = document.getElementById('main');
   main.innerHTML = '<div class="spin">Loading…</div>';
-  refreshNowPlaying();   // background; cards flag from the cached set meanwhile
+  refreshCinema();   // background; cards flag from the cached set meanwhile
   try { await Promise.all([loadLibrary(), loadFolders(), loadInbox()]); }
   catch { main.innerHTML = '<div class="empty">Can’t reach the Pi API.</div>'; return; }
 
@@ -613,8 +636,11 @@ function mediaCard({ mediaType, tmdbId, title, poster, sub = '',
     <div class="sub">${esc(sub)}</div>
   </div>`);
   // something you've already watched doesn't need telling it's in cinemas
+  const opens = cinemaSoon(mediaType, tmdbId);
   if (!watched && inCinemas(mediaType, tmdbId))
     card.appendChild(el('<span class="cinema">🎬 In cinemas</span>'));
+  else if (!watched && opens)
+    card.appendChild(el(`<span class="cinema soon">🍿 ${esc(formatDay(opens, { month: 'short', day: 'numeric' }))}</span>`));
   card.onclick = () => openDetail(mediaType, tmdbId, title);
   return card;
 }
@@ -1631,11 +1657,15 @@ function renderDetail(sheet, mediaType, d, fallbackTitle) {
     return;
   }
 
-  /* in cinemas right now (movies only) — before "where to watch", since it's
+  /* in cinemas now, or opening soon (movies only) — before "where to watch", since it's
      the more time-sensitive answer */
   if (inCinemas(mediaType, d.id))
     sheet.appendChild(el('<div class="prov-note" style="color:var(--accent)">'
       + `🎬 In cinemas now in ${esc(S.region)}.</div>`));
+  const opens = cinemaSoon(mediaType, d.id);
+  if (opens)
+    sheet.appendChild(el('<div class="prov-note">'
+      + `🍿 Opens in cinemas in ${esc(S.region)} on ${esc(formatDay(opens, { dateStyle: 'long' }))}.</div>`));
 
   /* streaming availability */
   const provWrap = el('<div></div>');
@@ -1864,7 +1894,7 @@ function openSettings() {
       <input id="set-region" type="text" maxlength="2" value="${esc(S.region)}"
              style="text-transform:uppercase" placeholder="US">
       <div class="hint">Two-letter country code, e.g. US, AR, ES, DE. Sets both
-      "where to watch" and which films are flagged as in cinemas.</div>
+      "where to watch" and which films are flagged as in cinemas or opening soon.</div>
     </div>
     <div class="field">
       <label>RAWG API key (optional — for video games)</label>
@@ -1889,7 +1919,7 @@ function openSettings() {
       }});
       S.key = cfg.tmdb_key; S.region = cfg.region; S.rawgKey = cfg.rawg_key || '';
       detailCache = {}; // region affects providers
-      refreshNowPlaying();   // …and which films are in cinemas
+      refreshCinema();   // …and which films are in cinemas
       closeSheet();
       toast('Saved to the Pi');
       if (!USER) setTimeout(() => openProfilePicker(false), 300);

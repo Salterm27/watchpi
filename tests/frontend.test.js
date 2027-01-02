@@ -181,7 +181,7 @@ describe('groupOf', () => {
 /* ------------------------------------------------ cinema flag */
 describe('inCinemas', () => {
   test('only movies, only when in the set', () => {
-    run('NOW_PLAYING = new Set([501])');
+    run('CINEMA.now.dates = new Map([[501, "2026-01-01"]])');
     assert.equal(run('inCinemas("movie", 501)'), true);
     assert.equal(run('inCinemas("movie", 999)'), false);
     assert.equal(run('inCinemas("tv", 501)'), false, 'series are never in cinemas');
@@ -189,9 +189,54 @@ describe('inCinemas', () => {
   });
 
   test('no data means no flags, not a crash', () => {
-    run('NOW_PLAYING = null');
+    run('CINEMA.now.dates = null');
     assert.equal(run('inCinemas("movie", 501)'), false);
   });
+});
+
+describe('cinemaSoon', () => {
+  const day = offset => {
+    const d = new Date(); d.setDate(d.getDate() + offset);
+    return app.localISODate(d);
+  };
+  const setup = (soon, now = []) => {
+    run(`CINEMA.now.dates = new Map(${JSON.stringify(now)})`);
+    run(`CINEMA.soon.dates = new Map(${JSON.stringify(soon)})`);
+  };
+
+  test('gives the release date, movies only', () => {
+    setup([[701, day(10)]]);
+    assert.equal(run('cinemaSoon("movie", 701)'), day(10));
+    assert.equal(run('cinemaSoon("movie", 999)'), null);
+    assert.equal(run('cinemaSoon("tv", 701)'), null);
+  });
+
+  test('a date gone by is not "soon" (the cache outlived opening night)', () => {
+    setup([[701, day(-1)], [702, day(0)], [703, '']]);
+    assert.equal(run('cinemaSoon("movie", 701)'), null);
+    assert.equal(run('cinemaSoon("movie", 702)'), day(0), 'opening today still counts');
+    assert.equal(run('cinemaSoon("movie", 703)'), null, 'no date, nothing to say');
+  });
+
+  test('showing now wins over opening soon', () => {
+    setup([[701, day(10)]], [[701, day(10)]]);
+    assert.equal(run('cinemaSoon("movie", 701)'), null);
+  });
+
+  test('no data means no flags, not a crash', () => {
+    run('CINEMA.now.dates = null; CINEMA.soon.dates = null');
+    assert.equal(run('cinemaSoon("movie", 701)'), null);
+  });
+});
+
+test('formatDay keeps the calendar day west of Greenwich', () => {
+  const tz = process.env.TZ;
+  process.env.TZ = 'America/Argentina/Buenos_Aires';
+  try {
+    assert.match(app.formatDay('2026-12-12', { day: 'numeric' }), /12/);
+  } finally {
+    if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz;
+  }
 });
 
 /* ------------------------------------------------ escaping discipline
