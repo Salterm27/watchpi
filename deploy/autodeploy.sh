@@ -6,7 +6,8 @@
 set -euo pipefail
 REPO=/srv/apps/watchpi
 BRANCH=main
-APPUSER=sebas
+APPUSER=$(stat -c %U "$REPO")   # the app runs as whoever owns its folder
+[ "$APPUSER" != root ] || { echo "$REPO is owned by root; give it to the account the app should run as" >&2; exit 1; }
 PORT=8001   # keep in sync with WATCHPI_PORT in deploy/watchpi.service
 
 # service must answer /api/health within ~20s of a restart
@@ -22,6 +23,19 @@ healthy() {
 # git's "dubious ownership" safety check
 GIT() { runuser -u "$APPUSER" -- git -C "$REPO" "$@"; }
 
+# Copy the systemd units, filling in the account's name: the repo may say
+# __USER__ rather than name it. Listed by name, never by wildcard: reset --hard
+# leaves untracked files, so root would also install any unit the app user
+# dropped in deploy/ (an ssh.service, say). New units must be added here.
+install_units() {
+  local f
+  for f in watchpi.service watchpi-telegram.service \
+           watchpi-backup.service watchpi-backup.timer \
+           watchpi-deploy.service watchpi-deploy.timer; do
+    sed "s/__USER__/$APPUSER/g" "$REPO/deploy/$f" > "/etc/systemd/system/$f" || return 1
+  done
+}
+
 # Put commit $1 live: code, deps, root-owned scripts, units, restart, health.
 # One && chain, so any failed step (pip losing the network, say) makes the
 # whole release fail and the caller rolls back. `set -e` can't do that: it
@@ -32,7 +46,7 @@ release() {
   # deps (no-op when requirements.txt unchanged)
   runuser -u "$APPUSER" -- "$REPO/venv/bin/pip" install -q -r "$REPO/requirements.txt" &&
   # refresh systemd units if the repo's copies changed
-  cp "$REPO"/deploy/*.service "$REPO"/deploy/*.timer /etc/systemd/system/ &&
+  install_units &&
   # Backup script + this script: root runs these, so they go to root-owned
   # /usr/local/sbin, never to a path the app user could swap out. Always
   # refreshed: a stale backup copy once kept re-snapshotting its own
