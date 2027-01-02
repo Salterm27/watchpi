@@ -230,6 +230,11 @@ small folder-activity log.
 
 ## Suggestions
 
+Movies and series in search results and suggestions show their TMDB score next
+to the year (**★ 8.1 · 2024**). Titles with fewer than 20 votes show no score,
+since a handful of votes can average a perfect 10. Suggestions saved before this
+was added get theirs at the next rebuild.
+
 The Search tab shows "✨ Suggested for you" while the box is empty, and an
 All / Movies / Series / Games chip row filters both suggestions and search
 results. Movies & TV come from TMDB's own per-title recommendations (the

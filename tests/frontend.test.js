@@ -239,6 +239,28 @@ test('formatDay keeps the calendar day west of Greenwich', () => {
   }
 });
 
+/* ------------------------------------------------ score on search cards */
+describe('scoreOf', () => {
+  const score = (vote_average, vote_count) => app.scoreOf({ vote_average, vote_count });
+
+  test('one decimal, always', () => {
+    assert.equal(score(8.149, 5000), '8.1');
+    assert.equal(score(8, 5000), '8.0');
+  });
+
+  test('needs enough votes to mean anything', () => {
+    assert.equal(score(10, 3), null);
+    assert.equal(score(7, 19), null);
+    assert.equal(score(7, 20), '7.0');
+  });
+
+  test('missing or junk values give no score', () => {
+    assert.equal(app.scoreOf({}), null);
+    assert.equal(score(0, 500), null);
+    assert.equal(score('<img>', 500), null);
+  });
+});
+
 /* ------------------------------------------------ escaping discipline
    The browser suite proves hostile input renders as text through the paths it
    exercises. This catches a missing esc() on a path no test covers yet, and

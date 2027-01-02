@@ -82,6 +82,7 @@
   .card .title { font-size: 12.5px; margin-top: 6px; color: var(--text);
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .card .sub { font-size: 11px; color: var(--muted); }
+  .card .score { font-size: 12.5px; font-weight: 700; color: var(--accent); }
   .badge {
     position: absolute; top: 6px; left: 6px; background: rgba(0,0,0,.75);
     color: var(--accent); font-size: 10px; font-weight: 700; padding: 2px 7px;
@@ -398,6 +399,12 @@ function toast(msg) {
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600);
 }
 function year(d) { return d ? d.slice(0, 4) : ''; }
+/* TMDB score for a card, or null when too few people voted for it to mean
+   anything (three votes can average a perfect 10) */
+const MIN_VOTES = 20;
+function scoreOf(r) {
+  return r.vote_count >= MIN_VOTES && r.vote_average > 0 ? Number(r.vote_average).toFixed(1) : null;
+}
 /* TMDB dates are plain calendar days. new Date('2026-12-12') would read one as
    UTC midnight, which is still the 11th anywhere west of Greenwich. */
 function localISODate(d) {
@@ -625,7 +632,7 @@ async function renderLibrary() {
    near-identically, so every change (the cinema flag, most recently) meant
    three near-identical edits. Callers add their own badges and buttons.
    It is also the single place the title/sub escaping discipline has to hold. */
-function mediaCard({ mediaType, tmdbId, title, poster, sub = '',
+function mediaCard({ mediaType, tmdbId, title, poster, sub = '', score = null,
                      watched = false, paused = false, progress = false }) {
   const card = el(`<div class="card ${paused ? 'paused' : ''}">
     ${poster
@@ -633,7 +640,7 @@ function mediaCard({ mediaType, tmdbId, title, poster, sub = '',
       : `<div class="noposter">${esc(title)}</div>`}
     <div class="title">${esc(title)}</div>
     ${progress ? '<div class="progressbar" style="display:none"><div></div></div>' : ''}
-    <div class="sub">${esc(sub)}</div>
+    <div class="sub">${score ? `<span class="score">★ ${esc(score)}</span>${sub ? ' · ' : ''}` : ''}${esc(sub)}</div>
   </div>`);
   // something you've already watched doesn't need telling it's in cinemas
   const opens = cinemaSoon(mediaType, tmdbId);
@@ -804,7 +811,7 @@ async function openInbox() {
       const grid = el('<div class="grid"></div>');
       for (const r of hits) {
         const card = searchCard(r.media_type, r.id, r.title || r.name, r.poster_path,
-          r.release_date || r.first_air_date);
+          r.release_date || r.first_air_date, scoreOf(r));
         card.onclick = async () => {        // add, then clear the capture
           try {
             await api(`/library?${userQ()}`, { method: 'POST', body: {
@@ -1200,7 +1207,8 @@ async function buildSuggestions(seeds, hash) {
     ...ranked.filter(e => e.mt === 'game').slice(0, SUGGEST.gameResults),
   ].map(e => ({ tmdb_id: e.r.id, media_type: e.mt, title: e.r.title || e.r.name,
                 poster_path: e.r.poster_path || e.r.background_image || null,
-                date: e.r.release_date || e.r.first_air_date || e.r.released || '' }));
+                date: e.r.release_date || e.r.first_air_date || e.r.released || '',
+                score: scoreOf(e.r) }));
   /* every source failed (offline / throttled) — don't store an empty batch
      over a good one, and don't mark it built so we retry later */
   if (!ok && failed) throw new Error('suggest-build-failed');
@@ -1276,7 +1284,7 @@ async function renderSuggestions() {
     for (const r of list) {
       const card = mediaCard({
         mediaType: r.media_type, tmdbId: r.tmdb_id, title: r.title,
-        poster: r.poster_path, sub: year(r.date),
+        poster: r.poster_path, sub: year(r.date), score: r.score,
       });
       card.prepend(el(`<span class="badge">${esc(r.media_type)}</span>`));
       card.appendChild(el('<button class="dismiss" title="Not interested">✕</button>'));
@@ -1338,9 +1346,9 @@ function renderSearch() {
     '<div class="empty">Add your TMDB API key in ⚙ settings first.</div>';
 }
 
-function searchCard(mediaType, id, title, poster, date) {
+function searchCard(mediaType, id, title, poster, date, score = null) {
   const inLib = libIndex[`${mediaType}:${id}`];
-  const card = mediaCard({ mediaType, tmdbId: id, title, poster, sub: year(date) });
+  const card = mediaCard({ mediaType, tmdbId: id, title, poster, sub: year(date), score });
   card.prepend(el(inLib
     ? '<span class="badge done">✓ added</span>'
     : `<span class="badge">${esc(mediaType)}</span>`));
@@ -1387,7 +1395,7 @@ async function doSearch(query) {
       const grid = el('<div class="grid"></div>');
       for (const r of shows)
         grid.appendChild(searchCard(r.media_type, r.id, r.title || r.name, r.poster_path,
-          r.release_date || r.first_air_date));
+          r.release_date || r.first_air_date, scoreOf(r)));
       box.appendChild(grid);
     }
     if (games.length) {
